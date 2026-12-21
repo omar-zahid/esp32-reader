@@ -14,11 +14,11 @@ async function setBuzzer(on) {
   if (!response.ok) throw new Error((await response.text()) || 'Command failed.');
 }
 
-function Buzzer({ sample }) {
+function Buzzer({ sample, ready }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const on = sample?.buzzer_on;
-  const available = typeof on === 'boolean';
+  const available = ready && typeof on === 'boolean';
   const trigger = sample?.shake_window_ms
     ? `Two peaks above ${sample.shake_threshold_g} g within ${sample.shake_window_ms} ms.`
     : `Triggers above ${sample?.shake_threshold_g} g.`;
@@ -36,15 +36,15 @@ function Buzzer({ sample }) {
   }
 
   return (
-    <Tile className={`card control${on ? ' control--alarm' : ''}`}>
+    <Tile className={`card control${available && on ? ' control--alarm' : ''}`}>
       <div className="card__head">
         <h2 className="card__title">Buzzer</h2>
-        <Tag type={on ? 'red' : 'gray'}>{available ? (on ? 'On' : 'Off') : 'Unavailable'}</Tag>
+        <Tag type={available && on ? 'red' : 'gray'}>{available ? (on ? 'On' : 'Off') : 'Paused'}</Tag>
       </div>
       <p className="card__caption">
         {available
           ? `${trigger} Press the board button or turn off here to silence.`
-          : sample ? 'Update the board firmware to enable controls.' : 'Waiting for the board.'}
+          : !ready ? 'Controls resume with fresh readings.' : 'Update the board firmware to enable controls.'}
       </p>
       {error && <p role="alert" className="control__error">{error}</p>}
       <div className="control__actions">
@@ -60,9 +60,9 @@ function Buzzer({ sample }) {
 const WIFI_MESSAGES = {
   idle: 'Connect the ESP32 to a 2.4 GHz network.',
   connecting: 'Connecting to Wi-Fi…',
-  not_found: 'Network not found. Retrying in 15 seconds.',
-  auth_failed: 'Check the password. Retrying in 15 seconds.',
-  disconnected: 'Connection lost. Retrying in 15 seconds.',
+  not_found: 'Network not found. Retrying automatically.',
+  auth_failed: 'Check the password. Retrying automatically.',
+  disconnected: 'Connection lost. Retrying automatically.',
   error: 'Could not start Wi-Fi. Check your settings.',
   forget_failed: 'Could not remove the saved network. Try again.',
 };
@@ -264,20 +264,21 @@ function WifiSettings({ network, port }) {
   );
 }
 
-export default function BoardControls({ sample, network, broker }) {
+export default function BoardControls({ sample, ready, network, broker }) {
   const [open, setOpen] = useState(false);
   const connected = network?.state === 'connected';
   const connecting = network?.state === 'connecting';
+  const current = ready && Date.now() - network?.receivedAt < 15000;
 
   return (
     <>
       <div className="controls">
-        <Buzzer sample={sample} />
+        <Buzzer sample={sample} ready={ready} />
         <Tile className="card control">
           <div className="card__head">
             <h2 className="card__title">Board Wi-Fi</h2>
-            <Tag type={connected ? 'green' : connecting ? 'blue' : 'gray'}>
-              {connected ? 'Connected' : connecting ? 'Connecting' : 'Offline'}
+            <Tag type={!current ? 'gray' : connected ? 'green' : connecting ? 'blue' : 'gray'}>
+              {!current ? (network ? 'Last known' : 'Waiting') : connected ? 'Connected' : connecting ? 'Connecting' : 'Offline'}
             </Tag>
           </div>
           {network?.ssid && <strong className="control__ssid">{network.ssid}</strong>}

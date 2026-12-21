@@ -117,6 +117,7 @@ export class Board extends DurableObject {
   recent = [];
   lastSample = 0;
   lastSignal = 0;
+  lastPresence = 0;
   lastLease = 0;
   offline = false;
   lastWrite = 0;
@@ -138,7 +139,7 @@ export class Board extends DurableObject {
     if (path === '/ingest') return this.ingest(await request.json().catch(() => null));
     let rows = [];
     try {
-      rows = (await this.env.DB.prepare('SELECT sample FROM readings WHERE t >= ? ORDER BY t DESC LIMIT 1000')
+      rows = (await this.env.DB.prepare('SELECT sample FROM readings WHERE t >= ? OR t = (SELECT MAX(t) FROM readings) ORDER BY t DESC LIMIT 1000')
         .bind(Date.now() - HISTORY_MS).all()).results;
     } catch {
       console.error('D1 history unavailable');
@@ -163,6 +164,7 @@ export class Board extends DurableObject {
       socket.close(1008, 'Invalid message');
       return;
     }
+    socket.send(JSON.stringify({ event: 'heartbeat' }));
     if (Date.now() - this.lastLease < 10000) return;
     this.lastLease = Date.now();
     if (!await publish(this.env, `live ${Math.floor(Date.now() / 1000) + 35}`)) {
@@ -209,6 +211,7 @@ export class Board extends DurableObject {
     if (topic === `${ROOT}/up/status`) {
       if (typeof data.online !== 'boolean') return invalid();
       if (at > this.lastSignal && Date.now() - at < 60000) {
+        this.lastPresence = at;
         this.lastSignal = at;
         this.offline = !data.online;
         this.lastLease = 0;
@@ -235,7 +238,7 @@ export class Board extends DurableObject {
       // QoS 1 redeliveries and delayed events belong in history exactly once.
       await this.save(samples[0]);
     }
-    if (this.offline && at <= this.lastSignal) return new Response('OK');
+    if (at < this.lastPresence || (this.offline && at === this.lastPresence)) return new Response('OK');
     const accepted = [];
     for (const sample of samples) {
       if (Date.now() - sample.t > FRESH_MS || sample.t <= this.lastSample) continue;

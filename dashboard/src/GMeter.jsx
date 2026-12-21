@@ -21,7 +21,7 @@ function levelFrame(up) {
   return { up, right, forward: cross(up, right) };
 }
 
-export default function GMeter({ samples }) {
+export default function GMeter({ samples, ready }) {
   const [level, setLevel] = useState(() => JSON.parse(localStorage.getItem('level') ?? 'null'));
   const [peak, setPeak] = useState(0);
 
@@ -38,8 +38,8 @@ export default function GMeter({ samples }) {
   };
 
   useEffect(() => {
-    if (!level && readings.length) captureLevel();
-  }, [level, readings]);
+    if (ready && !level && readings.length) captureLevel();
+  }, [ready, level, readings]);
 
   useEffect(() => {
     if (intervalPeak != null) setPeak((p) => Math.max(p, intervalPeak));
@@ -100,7 +100,7 @@ export default function GMeter({ samples }) {
       </dl>
 
       <div className="gmeter__actions">
-        <Button kind="tertiary" size="sm" disabled={!readings.length} onClick={captureLevel}>
+        <Button kind="tertiary" size="sm" disabled={!ready || !readings.length} onClick={captureLevel}>
           Set level
         </Button>
         <Button kind="ghost" size="sm" onClick={() => setPeak(total ?? 0)}>

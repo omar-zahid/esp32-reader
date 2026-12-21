@@ -49,15 +49,20 @@ body {
   margin-block-start: 0.25rem;
 }
 
-.page .cds--inline-notification {
-  max-inline-size: none;
-  margin-block: 1rem 0;
+.page__subtitle {
+  font-variant-numeric: tabular-nums;
+  min-block-size: 1.125rem;
 }
 
 .header-status {
   display: flex;
   align-items: center;
   padding-inline: 0.5rem;
+}
+
+.header-status .header-status__pending {
+  background: #483700;
+  color: #fddc69;
 }
 
 .kpi,
