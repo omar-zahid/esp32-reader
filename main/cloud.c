@@ -6,6 +6,7 @@
 #include <time.h>
 #include "cloud.h"
 #include "esp_crt_bundle.h"
+#include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -40,6 +41,8 @@ typedef struct {
 
 static QueueHandle_t pairing_queue, events, telemetry;
 static atomic_bool online;
+static atomic_bool paired;
+static atomic_uint reconnect_at, subscribe_deadline;
 static atomic_uint live_until;
 static _Atomic(const char *) status = "not paired";
 static char network_json[896];
@@ -52,6 +55,11 @@ const char *cloud_status(void)
 bool cloud_live(void)
 {
     return online && time(NULL) < atomic_load(&live_until);
+}
+
+bool cloud_recovering(void)
+{
+    return paired && !online;
 }
 
 static int64_t uptime_ms(void)
@@ -166,9 +174,22 @@ static void receive(esp_mqtt_event_handle_t event)
 
 static void on_mqtt(void *arg, esp_event_base_t base, int32_t id, void *payload)
 {
+    static unsigned disconnects;
+    static unsigned retry_s = 2;
     esp_mqtt_event_handle_t event = payload;
     switch (id) {
+    case MQTT_EVENT_BEFORE_CONNECT:
+        status = "connecting";
+        break;
+    case MQTT_EVENT_ERROR: {
+        const esp_mqtt_error_codes_t *err = event->error_handle;
+        if (err) ESP_LOGW("cloud", "MQTT error type=%d tls=%d stack=%d socket=%d broker=%d",
+                          err->error_type, err->esp_tls_last_esp_err, err->esp_tls_stack_err,
+                          err->esp_transport_sock_errno, err->connect_return_code);
+        break;
+    }
     case MQTT_EVENT_CONNECTED:
+        subscribe_deadline = uptime_ms() / 1000 + 15;
         status = "subscribing";
         if (esp_mqtt_client_subscribe_single(event->client, COMMANDS, 1) < 0) status = "subscribe failed";
         break;
@@ -179,12 +200,21 @@ static void on_mqtt(void *arg, esp_event_base_t base, int32_t id, void *payload)
         }
         esp_mqtt_client_enqueue(event->client, UP "status", "{\"online\":true}", 0, 1, false, true);
         status = "connected";
+        subscribe_deadline = 0;
+        retry_s = 2;
         online = true;
+        ESP_LOGI("cloud", "Subscribed after %u disconnects", disconnects);
         break;
     case MQTT_EVENT_DISCONNECTED:
         online = false;
         live_until = 0;
         status = "reconnecting";
+        subscribe_deadline = 0;
+        disconnects++;
+        ESP_LOGW("cloud", "MQTT disconnected (%u), Wi-Fi up=%d retry=%us",
+                 disconnects, network_connected(), retry_s);
+        reconnect_at = uptime_ms() / 1000 + retry_s;
+        retry_s = retry_s < 8 ? retry_s * 2 : 15;
         break;
     case MQTT_EVENT_DATA:
         if (online) receive(event);
@@ -200,8 +230,8 @@ static esp_mqtt_client_handle_t connect_cloud(const pairing_t *pair)
         .credentials = { .username = DEVICE, .client_id = DEVICE, .authentication.password = pair->password },
         .session.keepalive = 30,
         .session.last_will = { .topic = UP "status", .msg = "{\"online\":false}", .qos = 1 },
-        .network.reconnect_timeout_ms = 5000,
-        .network.timeout_ms = 10000,
+        .network.disable_auto_reconnect = true,
+        .network.timeout_ms = 15000,
         .task.stack_size = 8192,
         .buffer.out_size = 4352,
         .outbox.limit = 12288,
@@ -229,6 +259,8 @@ static void cloud_task(void *arg)
             if (client) esp_mqtt_client_destroy(client);
             client = NULL;
             online = false;
+            paired = true;
+            reconnect_at = subscribe_deadline = 0;
             live_until = 0;
             xQueueReset(telemetry);
             status = "waiting for Wi-Fi and clock";
@@ -242,6 +274,16 @@ static void cloud_task(void *arg)
             continue;
         }
         if (!online) {
+            unsigned now = uptime_ms() / 1000;
+            unsigned retry = reconnect_at;
+            unsigned deadline = subscribe_deadline;
+            if (retry && now >= retry && network_connected()) {
+                reconnect_at = 0;
+                if (esp_mqtt_client_reconnect(client) != ESP_OK) reconnect_at = now + 2;
+            } else if (deadline && now >= deadline && !online) {
+                ESP_LOGW("cloud", "Subscription incomplete, restarting session");
+                esp_mqtt_client_disconnect(client);
+            }
             vTaskDelay(pdMS_TO_TICKS(200));
             continue;
         }

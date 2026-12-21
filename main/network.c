@@ -4,6 +4,7 @@
 #include "esp_crt_bundle.h"
 #include "esp_event.h"
 #include "esp_http_client.h"
+#include "esp_log.h"
 #include "esp_netif_sntp.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
@@ -17,7 +18,7 @@
 #define WEATHER_URL "https://wttr.in/?m&format=%25l%7C%25C%7C%25t%7C%25f%7C%25h%7C%25w"
 #define WEATHER_INTERVAL_S 900
 #define WEATHER_RETRY_S 60
-#define WIFI_RETRY_S 15
+#define WIFI_RETRY_MAX_S 15
 #define MAX_SCAN_NETWORKS 32
 
 ESP_EVENT_DEFINE_BASE(NETWORK_EVENT);
@@ -52,6 +53,7 @@ static network_credentials_t credentials;
 static nvs_handle_t storage;
 static bool starting;
 static int64_t retry_at_s;
+static int retry_delay_s = 2;
 static int64_t scan_deadline_s;
 
 static int64_t uptime_s(void)
@@ -73,7 +75,8 @@ static void retry(const char *reason)
 {
     station.ip[0] = '\0';
     station.state = reason;
-    retry_at_s = uptime_s() + WIFI_RETRY_S;
+    retry_at_s = uptime_s() + retry_delay_s;
+    retry_delay_s = retry_delay_s < 8 ? retry_delay_s * 2 : WIFI_RETRY_MAX_S;
 }
 
 static void connect_station(void)
@@ -134,6 +137,7 @@ static void configure(const network_credentials_t *next)
     esp_wifi_stop();
     starting = false;
     retry_at_s = 0;
+    retry_delay_s = 2;
     station.ip[0] = '\0';
     station.ssid_hex[0] = '\0';
     if (!next) {
@@ -166,7 +170,8 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
             // Avoid deferring inbound TCP ACKs to the next Wi-Fi wake-up
             // during live viewing. Restore modem sleep when viewers leave.
             static bool streaming;
-            bool requested = cloud_live();
+            bool requested = cloud_live() || cloud_recovering() ||
+                             (credentials.ssid[0] && (!station.ip[0] || time(NULL) < 1704067200));
             if (streaming != requested &&
                 esp_wifi_set_ps(requested ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM) == ESP_OK) {
                 streaming = requested;
@@ -197,6 +202,8 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         return; // Ignore the old station's disconnect during a network change.
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         const wifi_event_sta_disconnected_t *event = data;
+        ESP_LOGW("network", "Wi-Fi disconnected: reason=%u rssi=%d retry=%ds",
+                 event->reason, event->rssi, retry_delay_s);
         switch (event->reason) {
         case WIFI_REASON_AUTH_FAIL:
         case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT:
@@ -215,6 +222,7 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         station.state = "connected";
         station.generation++;
         retry_at_s = 0;
+        retry_delay_s = 2;
         station.saved = storage && nvs_set_blob(storage, "network", &credentials, sizeof(credentials)) == ESP_OK &&
                         nvs_commit(storage) == ESP_OK;
         esp_netif_sntp_start();
@@ -230,7 +238,7 @@ static bool fetch_weather(char *hex)
         .url = WEATHER_URL,
         .user_agent = "esp32-sensor-reader",
         .crt_bundle_attach = esp_crt_bundle_attach,
-        .timeout_ms = 10000,
+        .timeout_ms = 5000,
     };
     esp_http_client_handle_t client = esp_http_client_init(&config);
     if (!client) return false;
@@ -257,6 +265,7 @@ static void weather_task(void *arg)
 {
     weather_t weather = {0};
     int64_t next_fetch_s = 0;
+    int64_t stable_since = 0;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(1000));
         link_t link;
@@ -265,11 +274,16 @@ static void weather_task(void *arg)
             weather = (weather_t){ .generation = link.generation, .state = "syncing" };
             xQueueOverwrite(weather_queue, &weather);
             next_fetch_s = 0;
+            stable_since = 0;
         }
         // Wait for SNTP before validating the server certificate dates.
-        if (time(NULL) < 1704067200 || uptime_s() < next_fetch_s) continue;
+        if (time(NULL) < 1704067200 || cloud_recovering()) {
+            stable_since = 0;
+            continue;
+        }
         // Avoid two TLS handshakes competing for heap on startup.
-        if (!strcmp(cloud_status(), "connecting") || !strcmp(cloud_status(), "waiting for Wi-Fi and clock")) continue;
+        if (!stable_since) stable_since = uptime_s();
+        if (uptime_s() < stable_since + 15 || uptime_s() < next_fetch_s) continue;
         weather.state = "fetching";
         xQueueOverwrite(weather_queue, &weather);
         bool ok = fetch_weather(weather.hex);
