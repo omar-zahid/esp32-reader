@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, ComboBox, PasswordInput, Tag, Tile } from '@carbon/react';
+import { Button, ComboBox, PasswordInput, Tag, TextInput, Tile } from '@carbon/react';
 import { Cloud, Rain, Renew, Settings, Sun, VolumeMute, VolumeUp, Wifi } from '@carbon/icons-react';
 import { configureBoard, readSetup, scanNetworks } from './usbSetup.js';
 
@@ -97,7 +97,7 @@ function Weather({ network }) {
   );
 }
 
-function BoardSetup() {
+function BoardSetup({ broker }) {
   const session = useRef(null);
   const [port, setPort] = useState(null);
   const [network, setNetwork] = useState(null);
@@ -123,11 +123,11 @@ function BoardSetup() {
 
   async function pair(event) {
     event.preventDefault();
-    const token = new FormData(event.currentTarget).get('token');
-    event.currentTarget.reset();
+    const form = new FormData(event.currentTarget);
+    event.currentTarget.elements.mqttPassword.value = '';
     setError('');
     try {
-      await configureBoard(port, { token });
+      await configureBoard(port, { broker: form.get('broker'), mqttPassword: form.get('mqttPassword') });
     } catch (err) {
       setError(err.message);
     }
@@ -151,8 +151,10 @@ function BoardSetup() {
           </p>
           {network.cloud && (
             <form onSubmit={pair} autoComplete="off">
-              <PasswordInput id="device-token" name="token" labelText={`Device token for ${location.hostname}`}
-                required autoComplete="new-password" maxLength={64} />
+              <TextInput id="broker" name="broker" labelText="MQTT broker hostname" required maxLength={127}
+                defaultValue={broker} autoCapitalize="none" spellCheck={false} helperText="TLS on port 8883" />
+              <PasswordInput id="mqtt-password" name="mqttPassword" labelText="MQTT password for esp32-001"
+                required autoComplete="new-password" maxLength={96} />
               <div className="control__actions"><Button type="submit">Pair board</Button></div>
             </form>
           )}
@@ -262,7 +264,7 @@ function WifiSettings({ network, port }) {
   );
 }
 
-export default function BoardControls({ sample, network }) {
+export default function BoardControls({ sample, network, broker }) {
   const [open, setOpen] = useState(false);
   const connected = network?.state === 'connected';
   const connecting = network?.state === 'connecting';
@@ -293,7 +295,7 @@ export default function BoardControls({ sample, network }) {
         </Tile>
         <Weather network={network} />
       </div>
-      {open && <BoardSetup />}
+      {open && <BoardSetup broker={broker} />}
     </>
   );
 }

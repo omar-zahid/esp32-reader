@@ -69,11 +69,12 @@ void app_main(void)
                  now_ms, motion, ambient, position, cloud_peak, alarm.button_pressed ? "true" : "false",
                  alarm.buzzer_on ? "true" : "false", SHAKE_THRESHOLD_G, SHAKE_WINDOW_MS);
         puts(message);
-        if (cloud_publish_sample(message, state_changed)) {
-            last_button = alarm.button_pressed;
-            last_buzzer = alarm.buzzer_on;
+        if (cloud_publish_sample(now_ms, message, motion, ambient, position, cloud_peak,
+                                 alarm.button_pressed, alarm.buzzer_on, state_changed)) {
             cloud_peak = 0;
         }
+        last_button = alarm.button_pressed;
+        last_buzzer = alarm.buzzer_on;
 
         if (now_ms >= next_network_ms) {
             network_report();

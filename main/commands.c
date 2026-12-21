@@ -31,12 +31,13 @@ static void dispatch(char *line)
         alarm_command(true);
     } else if (!strcmp(line, "buzzer off")) {
         alarm_command(false);
-    } else if (!strncmp(line, "cloud pair ", 11)) {
-        char *host = line + 11;
-        char *token = strchr(host, ' ');
-        if (token) {
-            *token++ = '\0';
-            cloud_pair(host, token);
+    } else if (!strncmp(line, "mqtt pair ", 10)) {
+        char *host = line + 10;
+        char *hex = strchr(host, ' ');
+        uint8_t password[97] = {0};
+        if (hex) {
+            *hex++ = '\0';
+            if (decode(hex, password, sizeof(password) - 1)) cloud_pair(host, (char *)password);
         }
     } else if (!strcmp(line, "wifi scan")) {
         network_scan();
@@ -57,7 +58,7 @@ static void dispatch(char *line)
 
 static void command_task(void *arg)
 {
-    char line[224];
+    char line[336];
     size_t len = 0;
     uint8_t c;
     for (;;) {

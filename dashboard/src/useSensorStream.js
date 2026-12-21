@@ -40,36 +40,48 @@ export function useSensorStream(rangeMs, refreshMs) {
     const b = buffer.current;
     let socket, retry;
     let delay = 1000;
+    function requestLive() {
+      if (!document.hidden && socket.readyState === WebSocket.OPEN) socket.send('live');
+    }
     function receive(message) {
       const { event, data } = JSON.parse(message.data);
       if (event === 'init') {
         delay = 1000;
-        b.lastReceived = 0;
+        b.lastSample = 0;
         b.history = data.history;
         b.dirty = true;
         setNetwork(null);
         setTail([]);
-        setLink({ online: true, connected: data.connected, stale: true, rate: 0 });
+        setLink({ online: true, connected: data.connected, stale: true, rate: 0, broker: data.broker });
+        requestLive();
+        return;
+      }
+      if (event === 'leaseError') {
+        setLink((l) => ({ ...l, leaseError: true }));
         return;
       }
       if (event === 'network') return setNetwork({ ...data, receivedAt: Date.now() });
       if (event === 'presence') {
-        b.lastReceived = 0;
+        b.lastSample = 0;
         setNetwork(null);
         setTail([]);
         setLink((l) => ({ ...l, connected: data, stale: true, rate: 0 }));
+        if (data) requestLive();
         return;
       }
-      if (event !== 'sample') return;
-      const sample = data;
-      b.lastReceived = Date.now();
-      if (sample.button_pressed && b.history.length && !b.history.at(-1).button_pressed) {
-        setButton((p) => ({ presses: p.presses + 1, lastPressAt: sample.t }));
+      if (event !== 'samples') return;
+      for (const sample of data) {
+        if (sample.t <= (b.history.at(-1)?.t ?? 0)) continue;
+        if (sample.button_pressed && b.history.length && !b.history.at(-1).button_pressed) {
+          setButton((p) => ({ presses: p.presses + 1, lastPressAt: sample.t }));
+        }
+        b.history.push(sample);
+        b.lastSample = sample.t;
       }
-      b.history.push(sample);
-      trim(b.history, sample.t - HISTORY_MS);
+      trim(b.history, Date.now() - HISTORY_MS);
       b.dirty = true;
       setTail(b.history.slice(-TAIL_SAMPLES));
+      setLink((l) => ({ ...l, connected: true, leaseError: false, stale: Date.now() - b.lastSample > STALE_MS }));
     }
     function connect() {
       socket = new WebSocket('/ws/live');
@@ -81,7 +93,11 @@ export function useSensorStream(rangeMs, refreshMs) {
       };
     }
     connect();
+    const renew = setInterval(requestLive, 15000);
+    document.addEventListener('visibilitychange', requestLive);
     return () => {
+      clearInterval(renew);
+      document.removeEventListener('visibilitychange', requestLive);
       clearTimeout(retry);
       socket.onclose = null;
       socket.close();
@@ -100,12 +116,12 @@ export function useSensorStream(rangeMs, refreshMs) {
     const timer = setInterval(() => {
       const now = Date.now();
       if (b.dirty && now - refreshedAt >= refreshMs - TICK_MS / 2) refresh();
-      const stale = !b.lastReceived || now - b.lastReceived > STALE_MS;
+      const stale = !b.lastSample || now - b.lastSample > STALE_MS;
       const rate = stale ? 0 : sampleRate(b.history, b.history.at(-1)?.t);
       setLink((l) => (l.stale === stale && l.rate === rate ? l : { ...l, stale, rate }));
     }, TICK_MS);
     return () => clearInterval(timer);
   }, [rangeMs, refreshMs]);
 
-  return { tail, samples, link, button, network: Date.now() - network?.receivedAt < 3500 ? network : null };
+  return { tail, samples, link, button, network: link.online && !link.stale && Date.now() - network?.receivedAt < 15000 ? network : null };
 }

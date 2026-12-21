@@ -1,21 +1,21 @@
 dependencies:
-  espressif/esp_websocket_client:
-    component_hash: 5a1afd42ebf82269a50245fcc163c69e1b71b3c9d920836d8ddcc47cbadac398
+  espressif/mqtt:
+    component_hash: ffe3c2866ca7c7db72b93ce6103026036ad21f6fa6efe03ae68d054f2cc4e18d
     dependencies:
     - name: idf
       require: private
-      version: '>=5.0'
+      version: '>=5.3'
     source:
       registry_url: https://components.espressif.com/
       type: service
-    version: 1.9.0
+    version: 1.2.0
   idf:
     source:
       type: idf
     version: 6.1.1
 direct_dependencies:
-- espressif/esp_websocket_client
+- espressif/mqtt
 - idf
-manifest_hash: 18e4c6d1d3a888a66fdc82b3808d6289c266d582d2b3dd34803d7ce92ee0f42e
+manifest_hash: 93c2865d605ec28795772cc7e97ed73a9e4edfce9402b6c70100a1539284aadb
 target: esp32
 version: 3.0.0

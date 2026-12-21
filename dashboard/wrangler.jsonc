@@ -4,7 +4,9 @@
   "main": "worker.js",
   "compatibility_date": "2026-06-01",
   "preview_urls": false,
-  // Public Access identifiers for the dashboard. DEVICE_TOKEN is a Worker secret.
+  "secrets": {
+    "required": ["EMQX_ADDRESS", "EMQX_API_ENDPOINT", "EMQX_APP_ID", "EMQX_APP_SECRET", "MQTT_WEBHOOK_TOKEN"]
+  },
   "vars": {
     "ACCESS_ISSUER": "https://endava-pages.cloudflareaccess.com",
     "ACCESS_AUD": "9a9fddc1de48163cc8176d78c156b93c22191de279a9a6399ed3761831f39f89"

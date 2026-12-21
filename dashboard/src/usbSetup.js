@@ -41,8 +41,8 @@ function onLine(line, onNetwork) {
     return;
   }
   if (typeof sample?.network?.state === 'string') {
-    const { state, ssid_hex, saved, can_scan, cloud } = sample.network;
-    onNetwork({ state, ssid: decode(ssid_hex), saved, canScan: can_scan, cloud });
+    const { state, ssid_hex, saved, can_scan, cloud, mqtt } = sample.network;
+    onNetwork({ state, ssid: decode(ssid_hex), saved, canScan: can_scan, cloud: mqtt ? cloud : null });
   }
 }
 
@@ -70,10 +70,15 @@ export async function readSetup(port, signal, onNetwork) {
 }
 
 function commandFor(body) {
-  if (body.token !== undefined) {
-    if (!/^[a-f0-9]{64}$/.test(body.token)) throw new Error('Enter the 64-character hex device token.');
-    if (location.protocol !== 'https:' || location.hostname.length > 127) throw new Error('Use the hosted HTTPS dashboard.');
-    return `cloud pair ${location.hostname} ${body.token}`;
+  if (body.broker !== undefined) {
+    const host = body.broker.trim().toLowerCase();
+    if (host.length > 127 || !/^[a-z0-9][a-z0-9.-]*\.[a-z]+$/.test(host)) {
+      throw new Error('Enter the MQTT hostname without a port or protocol.');
+    }
+    if (!body.mqttPassword || body.mqttPassword.includes('\0') || encoder.encode(body.mqttPassword).length > 96) {
+      throw new Error('MQTT password must be 1–96 bytes.');
+    }
+    return `mqtt pair ${host} ${hex(body.mqttPassword)}`;
   }
   if (body?.forget === true) return 'wifi forget';
   if (body?.scan === true) return 'wifi scan';

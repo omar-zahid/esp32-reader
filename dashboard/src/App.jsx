@@ -50,7 +50,7 @@ const NO_SAMPLES = [];
 const fixed = (value, digits) => (value == null ? null : value.toFixed(digits));
 const clock = (ms) => (ms == null ? null : new Date(ms).toLocaleTimeString());
 
-function linkStatus({ online, connected, stale, rate }) {
+function linkStatus({ online, connected, stale, rate, leaseError }) {
   if (online === null) return { live: false, tag: 'gray', label: 'Connecting' };
   if (!online) {
     return {
@@ -59,6 +59,10 @@ function linkStatus({ online, connected, stale, rate }) {
       label: 'Reconnecting',
       detail: 'Cloud connection interrupted. Retrying automatically. Reload to renew your sign-in if needed.',
     };
+  }
+  if (leaseError && stale) {
+    return { live: false, tag: 'red', label: 'Stream unavailable',
+      detail: 'The broker could not deliver the live request. Check MQTT pairing and the board connection.' };
   }
   if (!connected) {
     return {
@@ -72,8 +76,8 @@ function linkStatus({ online, connected, stale, rate }) {
     return {
       live: false,
       tag: 'red',
-      label: 'No data',
-      detail: 'The ESP32 is connected but has not sent a recent reading.',
+      label: 'Waiting for fresh data',
+      detail: 'No reading captured in the last two seconds. Buzzer controls are paused.',
     };
   }
   return { live: true, tag: 'green', label: `Live · ${rate} Hz` };
@@ -168,7 +172,7 @@ export default function App() {
                 <div>
                   <h1 className="page__title">Live sensor data</h1>
                   <p className="page__subtitle">
-                    ESP32 DevKit V1 · Cloudflare
+                    ESP32 DevKit V1 · MQTT · Cloudflare
                   </p>
                 </div>
                 <Dropdown
@@ -235,7 +239,7 @@ export default function App() {
             </Column>
 
             <Column sm={4} md={8} lg={16}>
-              <BoardControls sample={sample} network={status.live ? network : null} />
+              <BoardControls sample={sample} network={status.live ? network : null} broker={link.broker} />
             </Column>
 
             <Column sm={4} md={8} lg={6}>

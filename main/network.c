@@ -268,6 +268,8 @@ static void weather_task(void *arg)
         }
         // Wait for SNTP before validating the server certificate dates.
         if (time(NULL) < 1704067200 || uptime_s() < next_fetch_s) continue;
+        // Avoid two TLS handshakes competing for heap on startup.
+        if (!strcmp(cloud_status(), "connecting") || !strcmp(cloud_status(), "waiting for Wi-Fi and clock")) continue;
         weather.state = "fetching";
         xQueueOverwrite(weather_queue, &weather);
         bool ok = fetch_weather(weather.hex);
@@ -306,7 +308,8 @@ void network_start(void)
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    esp_sntp_config_t clock = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+    esp_sntp_config_t clock = ESP_NETIF_SNTP_DEFAULT_CONFIG_MULTIPLE(3,
+        ESP_SNTP_SERVER_LIST("time.cloudflare.com", "time.google.com", "pool.ntp.org"));
     clock.start = false;
     ESP_ERROR_CHECK(esp_netif_sntp_init(&clock));
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, NULL));
@@ -357,7 +360,7 @@ void network_report(void)
     }
     char message[896];
     snprintf(message, sizeof(message),
-             "{\"network\":{\"can_scan\":true,\"cloud\":\"%s\",\"state\":\"%s\",\"ssid_hex\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,"
+             "{\"network\":{\"can_scan\":true,\"mqtt\":true,\"cloud\":\"%s\",\"state\":\"%s\",\"ssid_hex\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,"
              "\"saved\":%s,\"weather_state\":\"%s\",\"weather_hex\":\"%s\",\"age_s\":%lld}}",
              cloud_status(), link.state, link.ssid_hex, link.ip, rssi, link.saved ? "true" : "false", weather.state,
              weather.hex, weather.updated_s ? uptime_s() - weather.updated_s : 0LL);

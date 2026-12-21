@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "deploy": "pnpm build && wrangler deploy",
+    "dev": "wrangler dev --env-file ../.env",
+    "deploy": "pnpm build && node deploy.js",
     "check": "pnpm build && wrangler deploy --dry-run --outdir .wrangler/check && node --test test/*.test.js"
   },
   "dependencies": {
