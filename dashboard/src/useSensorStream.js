@@ -32,30 +32,37 @@ export function useSensorStream(rangeMs, refreshMs) {
   const buffer = useRef({ history: [], dirty: false });
   const [tail, setTail] = useState([]);
   const [samples, setSamples] = useState([]);
-  const [link, setLink] = useState({ online: null, serial: null, stale: true, rate: 0 });
+  const [link, setLink] = useState({ online: null, connected: false, stale: true, rate: 0 });
   const [button, setButton] = useState({ presses: 0, lastPressAt: null });
   const [network, setNetwork] = useState(null);
 
   useEffect(() => {
     const b = buffer.current;
-    const source = new EventSource('/events');
-    source.onerror = () => setLink((l) => ({ ...l, online: false }));
-    source.addEventListener('init', (e) => {
-      const data = JSON.parse(e.data);
-      b.history = data.history;
-      setNetwork(data.network);
-      b.dirty = true;
-      setTail(b.history.slice(-TAIL_SAMPLES));
-      setLink((l) => ({ ...l, online: true, serial: data.serial }));
-    });
-    source.addEventListener('network', (e) => setNetwork(JSON.parse(e.data)));
-    source.addEventListener('serial', (e) => {
-      const serial = JSON.parse(e.data);
-      if (!serial.connected) setNetwork(null);
-      setLink((l) => ({ ...l, serial }));
-    });
-    source.addEventListener('sample', (e) => {
-      const sample = JSON.parse(e.data);
+    let socket, retry;
+    let delay = 1000;
+    function receive(message) {
+      const { event, data } = JSON.parse(message.data);
+      if (event === 'init') {
+        delay = 1000;
+        b.lastReceived = 0;
+        b.history = data.history;
+        b.dirty = true;
+        setNetwork(null);
+        setTail([]);
+        setLink({ online: true, connected: data.connected, stale: true, rate: 0 });
+        return;
+      }
+      if (event === 'network') return setNetwork({ ...data, receivedAt: Date.now() });
+      if (event === 'presence') {
+        b.lastReceived = 0;
+        setNetwork(null);
+        setTail([]);
+        setLink((l) => ({ ...l, connected: data, stale: true, rate: 0 }));
+        return;
+      }
+      if (event !== 'sample') return;
+      const sample = data;
+      b.lastReceived = Date.now();
       if (sample.button_pressed && b.history.length && !b.history.at(-1).button_pressed) {
         setButton((p) => ({ presses: p.presses + 1, lastPressAt: sample.t }));
       }
@@ -63,8 +70,22 @@ export function useSensorStream(rangeMs, refreshMs) {
       trim(b.history, sample.t - HISTORY_MS);
       b.dirty = true;
       setTail(b.history.slice(-TAIL_SAMPLES));
-    });
-    return () => source.close();
+    }
+    function connect() {
+      socket = new WebSocket('/ws/live');
+      socket.onmessage = receive;
+      socket.onclose = () => {
+        setLink((l) => ({ ...l, online: false, connected: false }));
+        retry = setTimeout(connect, delay);
+        delay = Math.min(delay * 2, 30000);
+      };
+    }
+    connect();
+    return () => {
+      clearTimeout(retry);
+      socket.onclose = null;
+      socket.close();
+    };
   }, []);
 
   useEffect(() => {
@@ -79,8 +100,8 @@ export function useSensorStream(rangeMs, refreshMs) {
     const timer = setInterval(() => {
       const now = Date.now();
       if (b.dirty && now - refreshedAt >= refreshMs - TICK_MS / 2) refresh();
-      const stale = !b.history.length || now - b.history.at(-1).t > STALE_MS;
-      const rate = stale ? 0 : sampleRate(b.history, now);
+      const stale = !b.lastReceived || now - b.lastReceived > STALE_MS;
+      const rate = stale ? 0 : sampleRate(b.history, b.history.at(-1)?.t);
       setLink((l) => (l.stale === stale && l.rate === rate ? l : { ...l, stale, rate }));
     }, TICK_MS);
     return () => clearInterval(timer);

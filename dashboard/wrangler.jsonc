@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "esp32-sensor-reader",
+  "main": "worker.js",
+  "compatibility_date": "2026-06-01",
+  "preview_urls": false,
+  // Public Access identifiers for the dashboard. DEVICE_TOKEN is a Worker secret.
+  "vars": {
+    "ACCESS_ISSUER": "https://endava-pages.cloudflareaccess.com",
+    "ACCESS_AUD": "9a9fddc1de48163cc8176d78c156b93c22191de279a9a6399ed3761831f39f89"
+  },
+  "assets": {
+    "directory": "./cloud-dist",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "BOARDS", "class_name": "Board" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Board"] }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "esp32-history",
+      "database_id": "fddba490-965d-4c8c-90ac-7f13a3d051e2"
+    }
+  ],
+  "triggers": { "crons": ["17 * * * *"] }
+}

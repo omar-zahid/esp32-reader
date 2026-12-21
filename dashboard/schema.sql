@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS readings (
+  t INTEGER PRIMARY KEY,
+  sample TEXT NOT NULL
+);

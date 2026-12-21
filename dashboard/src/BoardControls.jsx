@@ -1,20 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, ComboBox, PasswordInput, Tag, Tile } from '@carbon/react';
 import { Cloud, Rain, Renew, Settings, Sun, VolumeMute, VolumeUp, Wifi } from '@carbon/icons-react';
+import { configureBoard, readSetup, scanNetworks } from './usbSetup.js';
 
-async function send(path, data, signal = AbortSignal.timeout(4000)) {
-  const response = await fetch(`/api/${path}`, {
+async function setBuzzer(on) {
+  const response = await fetch('/api/buzzer', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-    signal,
+    body: JSON.stringify({ on }),
+    redirect: 'error',
+    signal: AbortSignal.timeout(6000),
   });
   if (!response.ok) throw new Error((await response.text()) || 'Command failed.');
-  return response;
 }
 
 function Buzzer({ sample }) {
-  const [pending, setPending] = useState(null);
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const on = sample?.buzzer_on;
   const available = typeof on === 'boolean';
@@ -22,27 +23,15 @@ function Buzzer({ sample }) {
     ? `Two peaks above ${sample.shake_threshold_g} g within ${sample.shake_window_ms} ms.`
     : `Triggers above ${sample?.shake_threshold_g} g.`;
 
-  useEffect(() => {
-    if (pending === null) return;
-    if (pending === on) {
-      setPending(null);
-      return;
-    }
-    const timer = setTimeout(() => {
-      setError('No confirmation from the board. Check the button and USB link.');
-      setPending(null);
-    }, 3000);
-    return () => clearTimeout(timer);
-  }, [on, pending]);
-
   async function toggle(value) {
     setError('');
-    setPending(value);
+    setPending(true);
     try {
-      await send('buzzer', { on: value });
+      await setBuzzer(value);
     } catch (err) {
       setError(err.message);
-      setPending(null);
+    } finally {
+      setPending(false);
     }
   }
 
@@ -59,10 +48,10 @@ function Buzzer({ sample }) {
       </p>
       {error && <p role="alert" className="control__error">{error}</p>}
       <div className="control__actions">
-        <Button size="md" renderIcon={VolumeUp} disabled={!available || on || pending !== null || sample.button_pressed}
+        <Button size="md" renderIcon={VolumeUp} disabled={!available || on || pending || sample.button_pressed}
           onClick={() => toggle(true)}>Turn on</Button>
         <Button size="md" kind={on ? 'danger' : 'secondary'} renderIcon={VolumeMute}
-          disabled={!available || pending === false} onClick={() => toggle(false)}>Turn off</Button>
+          disabled={!available || pending} onClick={() => toggle(false)}>Turn off</Button>
       </div>
     </Tile>
   );
@@ -108,7 +97,74 @@ function Weather({ network }) {
   );
 }
 
-function WifiSettings({ network, close }) {
+function BoardSetup() {
+  const session = useRef(null);
+  const [port, setPort] = useState(null);
+  const [network, setNetwork] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => () => session.current?.abort(), []);
+
+  async function attach() {
+    const controller = new AbortController();
+    session.current = controller;
+    setError('');
+    try {
+      const selected = await navigator.serial.requestPort();
+      await selected.open({ baudRate: 115200 });
+      setPort(selected);
+      await readSetup(selected, controller.signal, setNetwork);
+    } catch (err) {
+      if (!controller.signal.aborted) setError(err.message);
+    } finally {
+      setPort(null);
+      setNetwork(null);
+    }
+  }
+
+  async function pair(event) {
+    event.preventDefault();
+    const token = new FormData(event.currentTarget).get('token');
+    event.currentTarget.reset();
+    setError('');
+    try {
+      await configureBoard(port, { token });
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  return (
+    <Tile className="card wifi-settings" id="wifi-settings">
+      <h2 className="card__title">Board setup</h2>
+      <p className="card__caption">
+        {navigator.serial
+          ? 'Use USB once to pair or change Wi-Fi. Monitoring and buzzer controls run over Wi-Fi.'
+          : 'For initial USB setup, open this page in Chrome or Edge on a desktop. Wireless monitoring works here.'}
+      </p>
+      {!port && navigator.serial && <Button size="sm" onClick={attach}>Select USB board</Button>}
+      {port && !network && <p role="status">Waiting for the board…</p>}
+      {port && network && (
+        <>
+          <p className="card__caption" role="status">
+            {network.state === 'connected' ? `Connected to ${network.ssid}` : WIFI_MESSAGES[network.state]}
+            {' · '}Cloud: {network.cloud ?? 'firmware update required'}
+          </p>
+          {network.cloud && (
+            <form onSubmit={pair} autoComplete="off">
+              <PasswordInput id="device-token" name="token" labelText={`Device token for ${location.hostname}`}
+                required autoComplete="new-password" maxLength={64} />
+              <div className="control__actions"><Button type="submit">Pair board</Button></div>
+            </form>
+          )}
+          <WifiSettings network={network} port={port} />
+        </>
+      )}
+      {error && <p role="alert" className="control__error">{error}</p>}
+    </Tile>
+  );
+}
+
+function WifiSettings({ network, port }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [networks, setNetworks] = useState([]);
@@ -124,11 +180,9 @@ function WifiSettings({ network, close }) {
       return;
     }
     const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
     setScanning(true);
     setScanError('');
-    send('wifi', { scan: true }, signal)
-      .then((response) => response.json())
+    scanNetworks(port)
       .then((items) => {
         if (!controller.signal.aborted) setNetworks(items);
       })
@@ -139,7 +193,7 @@ function WifiSettings({ network, close }) {
         if (!controller.signal.aborted) setScanning(false);
       });
     return () => controller.abort();
-  }, [canScan, refresh]);
+  }, [canScan, refresh, port]);
 
   function scanStatus() {
     if (!network) return 'Waiting for the board.';
@@ -155,8 +209,7 @@ function WifiSettings({ network, close }) {
     setBusy(true);
     setError('');
     try {
-      await send('wifi', data);
-      close();
+      await configureBoard(port, data);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -167,11 +220,12 @@ function WifiSettings({ network, close }) {
   function submit(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    event.currentTarget.elements.password.value = '';
     configure({ ssid: form.get('ssid'), password: form.get('password') });
   }
 
   return (
-    <Tile className="card wifi-settings" id="wifi-settings">
+    <>
       <div className="card__head">
         <div>
           <h2 className="card__title">Wi-Fi settings</h2>
@@ -202,9 +256,9 @@ function WifiSettings({ network, close }) {
       </form>
       {error && <p role="alert" className="control__error">{error}</p>}
       <p className="kpi__caption">
-        Credentials travel over local USB and are saved in unencrypted board flash after connection. The dashboard still uses USB.
+        The browser sends credentials directly over USB. The board stores them in unencrypted flash.
       </p>
-    </Tile>
+    </>
   );
 }
 
@@ -228,18 +282,18 @@ export default function BoardControls({ sample, network }) {
           <p className="card__caption" role="status">
             {connected
               ? `${network.ip}${network.rssi ? ` · ${network.rssi} dBm` : ''}${network.saved ? '' : ' · Not saved'}`
-              : WIFI_MESSAGES[network?.state] ?? (sample ? 'Waiting for Wi-Fi firmware.' : 'Waiting for the board.')}
+              : WIFI_MESSAGES[network?.state] ?? (sample ? 'Waiting for Wi-Fi status.' : 'Waiting for the board.')}
           </p>
           <div className="control__actions">
             <Button kind="tertiary" size="md" renderIcon={Settings} aria-expanded={open} aria-controls="wifi-settings"
-              disabled={!network && !open} onClick={() => setOpen(!open)}>
-              Wi-Fi settings
+              onClick={() => setOpen(!open)}>
+              Board setup
             </Button>
           </div>
         </Tile>
         <Weather network={network} />
       </div>
-      {open && <WifiSettings network={network} close={() => setOpen(false)} />}
+      {open && <BoardSetup />}
     </>
   );
 }

@@ -11,6 +11,7 @@
 # Dashboard dependencies and build output
 node_modules/
 /dashboard/dist/
+/dashboard/cloud-dist/
 
 # Local configuration and secrets
 .env

@@ -56,6 +56,6 @@ typedef struct {
 } alarm_snapshot_t;
 
 void alarm_start(void);
-void alarm_command(bool on);
+bool alarm_command(bool on);
 void alarm_snapshot(alarm_snapshot_t *out);
 void commands_start(void);

@@ -43,11 +43,13 @@ static void set_buzzer_locked(bool on)
     }
 }
 
-void alarm_command(bool on)
+bool alarm_command(bool on)
 {
     portENTER_CRITICAL(&mux);
     set_buzzer_locked(on && gpio_get_level(PIN_BUTTON));
+    bool applied = state.buzzer_on;
     portEXIT_CRITICAL(&mux);
+    return applied;
 }
 
 static void motion_task(void *arg)

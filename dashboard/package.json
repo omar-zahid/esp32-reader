@@ -4,21 +4,23 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "start": "vite build && node server.js",
     "build": "vite build",
-    "server": "node server.js",
-    "dev": "vite"
+    "deploy": "pnpm build && wrangler deploy",
+    "check": "pnpm build && wrangler deploy --dry-run --outdir .wrangler/check && node --test test/*.test.js"
   },
   "dependencies": {
     "@carbon/charts-react": "1.27.28",
     "@carbon/icons-react": "11.93.0",
     "@carbon/react": "1.122.1",
     "@carbon/styles": "1.121.0",
+    "jose": "^6.3.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "6.3.1",
-    "vite": "8.4.2"
+    "miniflare": "5.20261208.1",
+    "vite": "8.4.2",
+    "wrangler": "^4.173.1"
   }
 }

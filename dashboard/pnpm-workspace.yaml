@@ -23,4 +23,6 @@ allowBuilds:
   '@ibm/plex-sans-thai': false
   '@ibm/plex-sans-thai-looped': false
   '@ibm/plex-serif': false
+  esbuild: true
+  workerd: true
 minimumReleaseAge: 10080

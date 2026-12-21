@@ -11,6 +11,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "nvs_flash.h"
+#include "cloud.h"
 #include "network.h"
 
 #define WEATHER_URL "https://wttr.in/?m&format=%25l%7C%25C%7C%25t%7C%25f%7C%25h%7C%25w"
@@ -162,6 +163,14 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
             start_scan();
             return;
         } else if (id == TICK) {
+            // Avoid deferring inbound TCP ACKs to the next Wi-Fi wake-up
+            // during live viewing. Restore modem sleep when viewers leave.
+            static bool streaming;
+            bool requested = cloud_live();
+            if (streaming != requested &&
+                esp_wifi_set_ps(requested ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM) == ESP_OK) {
+                streaming = requested;
+            }
             if (scan_deadline_s) {
                 if (uptime_s() >= scan_deadline_s) {
                     esp_wifi_scan_stop();
@@ -329,6 +338,12 @@ void network_report_scan(void)
     }
 }
 
+bool network_connected(void)
+{
+    link_t link;
+    return xQueuePeek(link_queue, &link, 0) && link.ip[0];
+}
+
 void network_report(void)
 {
     esp_event_post(NETWORK_EVENT, TICK, NULL, 0, 0);
@@ -340,8 +355,12 @@ void network_report(void)
     if (!link.ip[0] || !xQueuePeek(weather_queue, &weather, 0) || weather.generation != link.generation) {
         weather = (weather_t){ .state = link.ip[0] ? "syncing" : "offline" };
     }
-    printf("{\"network\":{\"can_scan\":true,\"state\":\"%s\",\"ssid_hex\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,"
-           "\"saved\":%s,\"weather_state\":\"%s\",\"weather_hex\":\"%s\",\"age_s\":%lld}}\n",
-           link.state, link.ssid_hex, link.ip, rssi, link.saved ? "true" : "false", weather.state,
-           weather.hex, weather.updated_s ? uptime_s() - weather.updated_s : 0LL);
+    char message[896];
+    snprintf(message, sizeof(message),
+             "{\"network\":{\"can_scan\":true,\"cloud\":\"%s\",\"state\":\"%s\",\"ssid_hex\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,"
+             "\"saved\":%s,\"weather_state\":\"%s\",\"weather_hex\":\"%s\",\"age_s\":%lld}}",
+             cloud_status(), link.state, link.ssid_hex, link.ip, rssi, link.saved ? "true" : "false", weather.state,
+             weather.hex, weather.updated_s ? uptime_s() - weather.updated_s : 0LL);
+    puts(message);
+    cloud_publish_network(message);
 }

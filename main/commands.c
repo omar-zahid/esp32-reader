@@ -2,6 +2,7 @@
 #include "driver/uart.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "cloud.h"
 #include "network.h"
 #include "sensors.h"
 
@@ -30,6 +31,13 @@ static void dispatch(char *line)
         alarm_command(true);
     } else if (!strcmp(line, "buzzer off")) {
         alarm_command(false);
+    } else if (!strncmp(line, "cloud pair ", 11)) {
+        char *host = line + 11;
+        char *token = strchr(host, ' ');
+        if (token) {
+            *token++ = '\0';
+            cloud_pair(host, token);
+        }
     } else if (!strcmp(line, "wifi scan")) {
         network_scan();
     } else if (!strcmp(line, "wifi forget")) {

@@ -50,22 +50,22 @@ const NO_SAMPLES = [];
 const fixed = (value, digits) => (value == null ? null : value.toFixed(digits));
 const clock = (ms) => (ms == null ? null : new Date(ms).toLocaleTimeString());
 
-function linkStatus({ online, serial, stale, rate }) {
+function linkStatus({ online, connected, stale, rate }) {
   if (online === null) return { live: false, tag: 'gray', label: 'Connecting' };
   if (!online) {
     return {
       live: false,
       tag: 'red',
-      label: 'Server offline',
-      detail: 'The dashboard server is not reachable. Start it with "pnpm start".',
+      label: 'Reconnecting',
+      detail: 'Cloud connection interrupted. Retrying automatically. Reload to renew your sign-in if needed.',
     };
   }
-  if (!serial.connected) {
+  if (!connected) {
     return {
       live: false,
       tag: 'red',
       label: 'Board disconnected',
-      detail: `Cannot read ${serial.path}: ${serial.error}. Retrying every 2 seconds.`,
+      detail: 'Waiting for the ESP32 to connect over Wi-Fi. For first use, open Board setup.',
     };
   }
   if (stale) {
@@ -73,7 +73,7 @@ function linkStatus({ online, serial, stale, rate }) {
       live: false,
       tag: 'red',
       label: 'No data',
-      detail: `${serial.path} is open but the board is not sending readings.`,
+      detail: 'The ESP32 is connected but has not sent a recent reading.',
     };
   }
   return { live: true, tag: 'green', label: `Live · ${rate} Hz` };
@@ -168,7 +168,7 @@ export default function App() {
                 <div>
                   <h1 className="page__title">Live sensor data</h1>
                   <p className="page__subtitle">
-                    ESP32 DevKit V1{link.serial ? ` · ${link.serial.path}` : ''}
+                    ESP32 DevKit V1 · Cloudflare
                   </p>
                 </div>
                 <Dropdown
@@ -245,7 +245,7 @@ export default function App() {
               <div className="stack">
                 <Tile className="chart-tile">
                   <TimeSeriesChart
-                    title={sample?.shake_threshold_g ? 'Peak acceleration per 100 ms' : 'Total acceleration'}
+                    title="Peak acceleration"
                     threshold={sample?.shake_threshold_g}
                     axisTitle="Acceleration (g)"
                     samples={samples}
