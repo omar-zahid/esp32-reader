@@ -1,0 +1,308 @@
+body {
+  margin: 0;
+}
+
+.page {
+  min-block-size: 100vh;
+  background: var(--cds-background);
+  color: var(--cds-text-primary);
+}
+
+.page__content {
+  padding-block: 5rem 3rem;
+}
+
+.dashboard {
+  row-gap: 2rem;
+}
+
+.page__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.page__range {
+  inline-size: 14rem;
+}
+
+.page__title {
+  font-size: 2rem;
+  font-weight: 400;
+  line-height: 2.5rem;
+}
+
+.page__subtitle,
+.card__caption,
+.kpi__label,
+.stats dt {
+  color: var(--cds-text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.125rem;
+  letter-spacing: 0.16px;
+}
+
+.page__subtitle,
+.card__caption {
+  margin-block-start: 0.25rem;
+}
+
+.page .cds--inline-notification {
+  max-inline-size: none;
+  margin-block: 1rem 0;
+}
+
+.header-status {
+  display: flex;
+  align-items: center;
+  padding-inline: 0.5rem;
+}
+
+.kpi,
+.card,
+.chart-tile {
+  block-size: 100%;
+  padding: 1rem;
+}
+
+.kpi {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 10rem;
+}
+
+.kpi__head,
+.kpi__foot,
+.card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.kpi__head {
+  color: var(--cds-text-secondary);
+}
+
+.kpi__value {
+  margin-block: auto 0.5rem;
+  font-size: 2.625rem;
+  font-weight: 300;
+  line-height: 3.125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi__unit {
+  margin-inline-start: 0.25rem;
+  color: var(--cds-text-secondary);
+  font-size: 1.25rem;
+}
+
+.kpi__foot {
+  align-items: center;
+  min-block-size: 1.5rem;
+}
+
+.kpi__caption {
+  color: var(--cds-text-helper);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  letter-spacing: 0.32px;
+}
+
+.kpi__foot .cds--tag,
+.card__head .cds--tag {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.card__title {
+  font-size: 1.25rem;
+  font-weight: 400;
+  line-height: 1.75rem;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 1.5rem 1rem;
+  margin-block-start: 2rem;
+}
+
+.stats__item {
+  padding-block-start: 0.5rem;
+  border-block-start: 1px solid var(--cds-border-subtle);
+}
+
+.stats dd {
+  margin-block-start: 0.25rem;
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  block-size: 100%;
+}
+
+.stack .chart-tile {
+  flex: 1;
+  block-size: auto;
+}
+
+.gmeter {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.gmeter .stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-block-start: 0;
+}
+
+.gmeter__dial {
+  align-self: center;
+  inline-size: 100%;
+  max-inline-size: 19rem;
+}
+
+.gmeter__face {
+  fill: var(--cds-background);
+}
+
+.gmeter__ring {
+  fill: none;
+  stroke: var(--cds-border-subtle);
+}
+
+.gmeter__label {
+  fill: var(--cds-text-secondary);
+  stroke: var(--cds-layer);
+  stroke-width: 6px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.gmeter__trail {
+  stroke: var(--cds-interactive);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.gmeter__dot {
+  fill: var(--cds-interactive);
+  stroke: var(--cds-layer);
+  stroke-width: 2;
+}
+
+.gmeter__actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-block-start: auto;
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2rem;
+}
+
+.control {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.control--alarm {
+  box-shadow: inset 4px 0 var(--cds-support-error);
+}
+
+.control__actions,
+.wifi-settings form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+  margin-block-start: auto;
+  padding-block-start: 0.5rem;
+}
+
+.control__error {
+  color: var(--cds-text-error);
+  font-size: 0.875rem;
+  margin-block-start: 0.5rem;
+}
+
+.weather__reading {
+  font-size: 1.75rem;
+  font-weight: 300;
+}
+
+.weather__reading span {
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.wifi-settings {
+  block-size: auto;
+  margin-block-start: 1rem;
+}
+
+.wifi-settings form {
+  gap: 1rem;
+  margin-block-end: 1rem;
+}
+
+.wifi-settings .card__head {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.wifi-option {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.wifi-option > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.wifi-option > :last-child {
+  flex-shrink: 0;
+  color: var(--cds-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.wifi-settings form > :not(.control__actions) {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+}
+
+@media (max-width: 75rem) {
+  .controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  .control:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 44rem) {
+  .controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
