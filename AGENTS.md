@@ -32,3 +32,10 @@
 
 ## Notes
 - `backup/original-flash-4MB.bin` is a dump of the firmware that was on the board before this project; it may contain saved Wi-Fi credentials, so do not commit it.
+
+## WSL2
+- Use the same activation command as above. The macOS `/dev/cu.*` path does not apply.
+- For USB passthrough, install `dorssel.usbipd-win` with Windows `winget`. Close any Windows serial client, then run `usbipd list` and `usbipd bind --busid <BUSID>` for the CP210x in elevated PowerShell. Binding is normally needed only once.
+- With WSL running, use `usbipd attach --wsl --busid <BUSID>` in PowerShell after plugging in the board. Check `ls -l /dev/ttyUSB*` in WSL and use the actual port, e.g. `idf.py -p /dev/ttyUSB0 -b 230400 flash monitor`.
+- On Ubuntu 20.04 without systemd, run `sudo service udev start` before attaching so the CP210x driver loads and the port is assigned to `dialout`. If already attached and the port is missing, run `sudo modprobe cp210x`. For a root-only port, run `sudo udevadm trigger --action=add --subsystem-match=tty --sysname-match=ttyUSB0`.
+- To return the port to Windows for browser Web Serial, exit the monitor with Ctrl+] and run `usbipd detach --busid <BUSID>` in PowerShell.
