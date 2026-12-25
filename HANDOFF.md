@@ -17,7 +17,9 @@ Open the repository in Codex, or whichever agent you use, and paste this:
 > time, starting with Part 1. Do the steps marked **[Agent]** yourself. For steps marked
 > **[You]**, tell me exactly what to click, then wait for me. Never print, log or commit
 > `.env` or any password, and never ask me to paste one into chat. Ask before deploying,
-> flashing or erasing the board. Check each part's "Done when" before moving on.
+> flashing or erasing the board. If a setup step or `scripts/setup-mac.sh` fails on this Mac,
+> diagnose and fix it yourself, including the script. Push only to my fork, never to
+> omar-zahid/esp32-reader. Check each part's "Done when" before moving on.
 
 **[You]** marks steps that need your browser, a password or your hands on the hardware.
 If this file disagrees with README.md about setup, follow this file.
@@ -40,6 +42,7 @@ This is a prototype. Do not rely on it as someone's only fall alarm.
 
 - The board and its sensors, and a USB cable that carries data (not charge-only)
 - A 2.4 GHz Wi-Fi network with a WPA2 or WPA3 password
+- A GitHub account, for your own copy of the code
 - A domain you own, and access to its registrar account
 - A password manager
 - A payment card may be needed: Cloudflare asks for payment details even for the free Zero Trust plan
@@ -53,19 +56,25 @@ This is a prototype. Do not rely on it as someone's only fall alarm.
 
 ## Part 1: Set up your Mac
 
-1. **[You]** In Terminal, run:
+You will work in your own copy (a "fork") of the repository. Nothing you do there changes Omar's.
+
+1. **[You]** Sign in to GitHub, open <https://github.com/omar-zahid/esp32-reader> and select **Fork**, then **Create fork**.
+   The fork is public, like the original.
+2. **[You]** In Terminal, clone **your fork** and run the setup script. Replace `<your-username>` with your GitHub username:
 
    ```sh
-   git clone https://github.com/omar-zahid/esp32-reader.git
+   git clone https://github.com/<your-username>/esp32-reader.git
    cd esp32-reader
    ./scripts/setup-mac.sh
    ```
 
-   If macOS offers to install the Command Line Tools, accept, wait for it to finish, then
-   run the commands again. If `scripts/setup-mac.sh` is missing, ask Omar to push it.
-
-2. **[Agent]** Create a branch for your work: `git switch -c fall-history`. To push it, you need
-   write access from Omar or your own fork.
+   If macOS offers to install the Command Line Tools, accept and wait for it to finish. Then run any
+   of these commands that did not complete.
+3. **[Agent]** Run `git remote -v` and confirm that `origin` is your fork, not `omar-zahid`. If you already cloned
+   Omar's repository, fix it with `git remote set-url origin https://github.com/<your-username>/esp32-reader.git`.
+4. **[You]** To let this Mac push to your fork, run `brew install gh`, then `gh auth login`. Choose GitHub.com and HTTPS.
+5. **[Agent]** Create a branch: `git switch -c fall-history`. Push with `git push -u origin fall-history`.
+   Do not open a pull request to Omar's repository.
 
 The script installs only what is missing: Homebrew, Node.js, pnpm, Chrome (unless you have
 Chrome or Edge) and ESP-IDF 6.1.1, the ESP32 toolchain. It then creates `.env`, generates the webhook
@@ -73,15 +82,16 @@ token in it, runs the dashboard tests and builds the firmware. It is safe to run
 Expect a large download and a prompt for your Mac password.
 
 It has been linted and tested with simulated Mac commands, but not yet run on a real Mac.
-If the ESP-IDF step fails, use Espressif's
-[macOS guide](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32/get-started/macos-setup.html),
-install exactly v6.1.1, then run the script again.
+**[Agent]** If it fails, read the error, fix the cause or the script, and run it again. Commit any script fix to your
+fork. For ESP-IDF problems, see Espressif's
+[macOS guide](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32/get-started/macos-setup.html).
+Install exactly v6.1.1.
 
 Wrangler, Cloudflare's command-line tool, comes with the dashboard dependencies. Run it from
 `dashboard/` as `pnpm exec wrangler`; do not install it globally. It may print a suggestion
 to switch to a tool called `cf`. Ignore that.
 
-**Done when:** `./scripts/setup-mac.sh --check` shows no `MISSING` lines.
+**Done when:** `./scripts/setup-mac.sh --check` shows no `MISSING` lines, and `origin` is your fork.
 
 ---
 
@@ -546,7 +556,8 @@ Known limit: while the buzzer is sounding, further falls are not detected until 
 
 ## Rules to keep
 
-- Never commit `.env`, passwords, or firmware dumps (`*.bin`). The GitHub repository is **public**.
+- Never commit `.env`, passwords, or firmware dumps (`*.bin`). Your fork is **public**.
+- Push only to your own fork, never to Omar's repository.
 - Do not deploy to Omar's Cloudflare account or reuse Omar's EMQX deployment.
 - Do not rename `esp32-001`. It is built into the firmware, Worker, EMQX rules and tests.
 - Put firmware configuration changes in `sdkconfig.defaults`, not `sdkconfig`.
